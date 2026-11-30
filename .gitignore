@@ -1,0 +1,11 @@
+# Python bytecode / env
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Local data and secrets
+*.sqlite3
+*.db
+.env
+!.env.example
