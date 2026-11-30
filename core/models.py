@@ -1,3 +1,5 @@
+import secrets
+
 from django.contrib.auth.models import AbstractUser
 from django.db import models
 from django.db.models import Q
@@ -17,6 +19,21 @@ class User(AbstractUser):
     @property
     def is_admin_role(self) -> bool:
         return self.role == self.ADMIN
+
+
+def _new_token_key() -> str:
+    return secrets.token_hex(20)  # 40 hex chars, 160 bits of randomness
+
+
+class SessionToken(models.Model):
+    """One row per login (per browser/device), so signing out of one session leaves the others alone."""
+
+    key = models.CharField(max_length=40, primary_key=True, default=_new_token_key, editable=False)
+    user = models.ForeignKey("User", on_delete=models.CASCADE, related_name="session_tokens")
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["user"])]
 
 
 class Location(models.Model):

@@ -227,6 +227,60 @@ class UserAdminTests(ApiTestBase):
         self.client_for("demo_auditor", "brand-new-pass-1")
 
 
+class SessionTests(ApiTestBase):
+    def login(self, username="demo_technician", password=ENV["EVAL_TECHNICIAN_PASSWORD"]):
+        res = APIClient().post("/api/auth/login/", {"username": username, "password": password}, format="json")
+        self.assertEqual(res.status_code, 200)
+        client = APIClient()
+        client.credentials(HTTP_AUTHORIZATION=f"Token {res.data['token']}")
+        return res.data["token"], client
+
+    def test_each_login_gets_its_own_token(self):
+        first, a = self.login()
+        second, b = self.login()
+        self.assertNotEqual(first, second)
+        self.assertEqual(a.get("/api/auth/me/").status_code, 200)
+        self.assertEqual(b.get("/api/auth/me/").status_code, 200)
+
+    def test_logout_ends_only_that_session(self):
+        _, phone = self.login()
+        _, laptop = self.login()
+        self.assertEqual(phone.post("/api/auth/logout/").status_code, 204)
+        self.assertEqual(phone.get("/api/auth/me/").status_code, 401)
+        self.assertEqual(laptop.get("/api/auth/me/").status_code, 200)
+
+    def test_password_reset_and_deactivation_end_every_session(self):
+        target = User.objects.get(username="demo_technician")
+        _, a = self.login()
+        _, b = self.login()
+        self.admin.post(f"/api/users/{target.id}/reset-password/", {"password": "brand-new-pass-1"}, format="json")
+        self.assertEqual(a.get("/api/auth/me/").status_code, 401)
+        self.assertEqual(b.get("/api/auth/me/").status_code, 401)
+
+        _, c = self.login(password="brand-new-pass-1")
+        self.admin.patch(f"/api/users/{target.id}/", {"is_active": False}, format="json")
+        self.assertEqual(c.get("/api/auth/me/").status_code, 401)
+        self.assertEqual(target.session_tokens.count(), 0)
+
+    def test_expired_token_is_rejected_and_removed(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        from core.models import SessionToken
+
+        key, client = self.login()
+        SessionToken.objects.filter(key=key).update(created=timezone.now() - timedelta(days=30))
+        res = client.get("/api/auth/me/")
+        self.assertEqual(res.status_code, 401)
+        self.assertFalse(SessionToken.objects.filter(key=key).exists())
+
+    def test_garbage_token_is_401(self):
+        client = APIClient()
+        client.credentials(HTTP_AUTHORIZATION="Token not-a-real-token")
+        self.assertEqual(client.get("/api/locations/").status_code, 401)
+
+
 class SeedTests(ApiTestBase):
     def test_seed_is_idempotent_and_keeps_existing_data(self):
         self.tech.post("/api/pallets/load/", LOAD, format="json")

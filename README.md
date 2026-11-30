@@ -20,7 +20,7 @@ export SQLITE_PATH=./db.sqlite3  CORS_ALLOWED_ORIGINS=http://127.0.0.1:3000
 python manage.py migrate --noinput
 python manage.py seed_demo
 python manage.py runserver 127.0.0.1:8000 --noreload
-python manage.py test           # 27 unit/API tests
+python manage.py test           # 32 unit/API tests
 ```
 Readiness probe: `GET /health/` (no auth, checks the DB).
 
@@ -34,6 +34,7 @@ Readiness probe: `GET /health/` (no auth, checks the DB).
 | `DJANGO_ALLOWED_HOSTS` | comma-separated hosts | `127.0.0.1,localhost` |
 | `CORS_ALLOWED_ORIGINS` | comma-separated UI origins | none |
 | `LOGIN_RATE_LIMIT` | login throttle | `60/min` |
+| `SESSION_TOKEN_TTL_HOURS` | lifetime of one login's token | `168` (7 days) |
 | `EVAL_{ADMIN,AUDITOR,TECHNICIAN}_PASSWORD` | demo passwords (required by `seed_demo`) | - |
 | `EVAL_{ADMIN,AUDITOR,TECHNICIAN}_USERNAME` | demo usernames | `demo_admin` / `demo_auditor` / `demo_technician` |
 
@@ -43,6 +44,11 @@ creates/updates only the three demo accounts (re-applying their password and rol
 **only if the warehouse has no pallets at all**, and inserts 6 days of fixed occupancy history
 (`5, 7, 9, 8, 10, 9` occupied, oldest first) without overwriting existing days. It never deletes data.
 `python manage.py snapshot_occupancy` stores today's end-of-day snapshot (schedule daily at 23:59 UTC).
+
+## Sessions
+Every successful login creates its own token (`SessionToken` table), so a user can be signed in on several devices
+and signing out (`POST /api/auth/logout/`) ends only that one session. Tokens expire after
+`SESSION_TOKEN_TTL_HOURS`. Deactivating a user or resetting their password deletes all of that user's tokens.
 
 ## API summary
 All JSON; auth header `Authorization: Token <key>`. Errors: `{"detail": "...", "errors": {field: [msgs]}}`

@@ -1,9 +1,12 @@
 from django.contrib.auth import authenticate
 from django.db import connection
+from datetime import timedelta
+
+from django.conf import settings
 from django.db.models import Q
 from django.http import JsonResponse
+from django.utils import timezone
 from rest_framework import serializers, status
-from rest_framework.authtoken.models import Token
 from rest_framework.exceptions import NotFound
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
@@ -12,7 +15,7 @@ from rest_framework.views import APIView
 
 from . import services
 from .exceptions import Conflict
-from .models import Location, Pallet, Shuttle, StockEvent, User
+from .models import Location, Pallet, SessionToken, Shuttle, StockEvent, User
 from .permissions import IsAdminRole, IsAuditorOrAdmin, IsTechnicianOrAdmin
 from .serializers import (
     LoadSerializer, LocationSerializer, PalletSerializer, PasswordResetSerializer, ShuttleSerializer,
@@ -46,13 +49,17 @@ class LoginView(APIView):
         user = authenticate(request, username=username.strip(), password=password)
         if user is None:
             raise serializers.ValidationError({"non_field_errors": ["Invalid username or password."]})
-        token, _ = Token.objects.get_or_create(user=user)
+        # Housekeeping: drop this user's expired sessions, then start a new one for this login.
+        cutoff = timezone.now() - timedelta(hours=settings.SESSION_TOKEN_TTL_HOURS)
+        SessionToken.objects.filter(user=user, created__lt=cutoff).delete()
+        token = SessionToken.objects.create(user=user)
         return Response({"token": token.key, "user": UserSerializer(user).data})
 
 
 class LogoutView(APIView):
     def post(self, request):
-        Token.objects.filter(user=request.user).delete()
+        # request.auth is the token used for this request: only this session ends.
+        request.auth.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -191,7 +198,7 @@ class UserDetailView(APIView):
             user.is_active = changes["is_active"]
         user.save()
         if not user.is_active:
-            Token.objects.filter(user=user).delete()  # revoke access immediately
+            user.session_tokens.all().delete()  # revoke every session immediately
         return Response(UserSerializer(user).data)
 
 
@@ -204,5 +211,5 @@ class UserResetPasswordView(APIView):
         data.is_valid(raise_exception=True)
         user.set_password(data.validated_data["password"])
         user.save(update_fields=["password"])
-        Token.objects.filter(user=user).delete()  # force re-login everywhere
+        user.session_tokens.all().delete()  # force re-login on every device
         return Response(status=status.HTTP_204_NO_CONTENT)
