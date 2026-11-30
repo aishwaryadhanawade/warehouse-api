@@ -9,8 +9,8 @@ services:
     runtime: python
     plan: free
     buildCommand: pip install -r requirements.txt
-    preDeployCommand: python manage.py migrate --noinput && python manage.py seed_demo
-    startCommand: gunicorn config.wsgi:application --bind 0.0.0.0:$PORT
+    # Free services have no pre-deploy hook, so migrate + seed run at start. Both are idempotent.
+    startCommand: python manage.py migrate --noinput && python manage.py seed_demo && gunicorn config.wsgi:application --bind 0.0.0.0:$PORT
     healthCheckPath: /health/
     envVars:
       - key: PYTHON_VERSION
