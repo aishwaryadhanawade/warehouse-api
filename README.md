@@ -1,7 +1,8 @@
 # Warehouse API (Django REST Framework)
 
-Backend for the warehouse management take-home. The UI lives in a separate repository; its README
-(project overview, design and AI-usage docs) is the primary documentation. This file covers running the API.
+Backend for the warehouse management take-home. The UI lives in a separate repository,
+https://github.com/aishwaryadhanawade/warehouse-ui ; its README (project overview, design and AI-usage docs) is the
+primary documentation. This file covers running the API.
 
 ## Runtime
 - Python **3.12+** (developed and tested on 3.14.4), Django 6.0, DRF.
